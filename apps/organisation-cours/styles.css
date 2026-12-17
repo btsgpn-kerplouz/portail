@@ -2290,6 +2290,18 @@ tr.repartition-sem-row td {
 /* ---- Créneaux de cours type (planning hebdo type) ---- */
 .creneaux-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
 .creneaux-toolbar-label { font-weight: 700; font-size: .88rem; color: var(--ink); }
+.creneaux-generation-bar { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.generation-body { padding: .25rem 0; display: grid; gap: .9rem; }
+.generation-body h4 { margin: 0 0 .35rem; font-size: .9rem; }
+.generation-options { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
+.generation-resume { font-size: .92rem; color: var(--ink); }
+.generation-liste { margin: 0; padding-left: 1.1rem; font-size: .85rem; color: var(--ink-soft); max-height: 14rem; overflow: auto; }
+.generation-liste li { margin: .1rem 0; }
+.generation-alertes { border-left: 3px solid var(--clay); padding-left: .75rem; }
+.generation-alertes label { display: flex; gap: .45rem; align-items: baseline; font-size: .85rem; margin: .15rem 0; }
+.generation-ignores { color: var(--muted); }
+.generation-lot { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
+.generation-lot:last-child { border-bottom: 0; }
 .creneaux-toolbar #creneauxTeacherPicker { margin-left: auto; }
 .creneaux-period-switch { display: inline-flex; gap: .25rem; background: var(--surface-alt); border: 1px solid var(--line); border-radius: 0; padding: .2rem; }
 .creneaux-period-switch button {
@@ -4449,3 +4461,47 @@ table.rm-annexe-table ul { margin: .1rem 0 .1rem .9rem; }
   #dashboard .urgence-type { flex-basis: 100%; }
 }
 
+
+/* Référentiel · Pluri (16/12/2026) — 4 colonnes de cartes, barre d'enseignants. */
+.pluri-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.pluri-toolbar .spacer { flex: 1; }
+.pluri-enseignants { display: flex; flex-wrap: wrap; gap: .35rem; }
+.pluri-puce { display: inline-flex; align-items: baseline; gap: .4rem; padding: .25rem .6rem; border-radius: 999px; border: 1px solid var(--line, #ccc); background: var(--surface, #fff); color: inherit; font-size: .85rem; cursor: pointer; }
+.pluri-puce span { font-size: .75rem; opacity: .7; font-variant-numeric: tabular-nums; }
+.pluri-puce.is-mine { border-color: var(--acc); }
+.pluri-puce.active { background: var(--acc); border-color: var(--acc); color: #fff; }
+.pluri-puce.active span { opacity: .9; }
+.pluri-resume { margin: .75rem 0; padding: .75rem 1rem; border-left: 4px solid var(--acc); background: var(--surface, #fff); border-radius: 6px; }
+.pluri-resume-tete { margin-bottom: .5rem; }
+.pluri-resume-grille { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem 1rem; }
+.pluri-resume-sem { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: baseline; }
+.pluri-resume-titre { width: 100%; font-weight: 600; font-size: .85rem; }
+.pluri-resume-ue { font-size: .85rem; white-space: nowrap; }
+.pluri-grille { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; margin-top: .75rem; align-items: start; }
+.pluri-colonne { display: flex; flex-direction: column; gap: .5rem; }
+.pluri-colonne-tete { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding-bottom: .35rem; border-bottom: 2px solid var(--line, #ddd); }
+.pluri-colonne-tete h4 { margin: 0; }
+.pluri-colonne-vide { padding: .5rem 0; }
+.pluri-carte { padding: .6rem .7rem; border: 1px solid var(--line, #ddd); border-radius: 8px; background: var(--surface, #fff); cursor: pointer; display: flex; flex-direction: column; gap: .35rem; }
+.pluri-carte:hover, .pluri-carte:focus-visible { border-color: var(--acc); outline: none; }
+.pluri-carte.is-mine { border-left: 4px solid var(--acc); }
+.pluri-carte p { margin: 0; }
+.pluri-carte-haut { display: flex; align-items: center; gap: .4rem; }
+.pluri-ue { font-weight: 700; font-size: .8rem; white-space: nowrap; }
+.pluri-ue-titre { font-size: .75rem; opacity: .7; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pluri-compteur { display: inline-flex; align-items: center; gap: .25rem; }
+.pluri-compteur b { min-width: 1.4em; text-align: center; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.pluri-pas { width: 1.6rem; height: 1.6rem; padding: 0; border-radius: 50%; line-height: 1; font-size: .95rem; }
+.pluri-theme { font-weight: 600; font-size: .9rem; line-height: 1.25; }
+.pluri-contenus { margin: 0 0 14px; }
+.pluri-contenus h4 { margin: 0 0 6px; font-size: .95rem; }
+.pluri-contenus-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pluri-contenus-liste label { display: grid; grid-template-columns: 5.5em 1fr; gap: 8px; align-items: start; }
+.pluri-contenu-num { font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: .8rem; padding-top: 6px; }
+.pluri-contenus-liste textarea { width: 100%; resize: vertical; }
+.pluri-objectifs { font-size: .8rem; opacity: .8; }
+.pluri-modules { font-size: .72rem; opacity: .6; margin-left: auto; padding-left: .5rem; align-self: center; text-align: right; }
+.pluri-remarque { font-size: .75rem; color: var(--clay, #a0522d); }
+.pluri-vide { margin-top: .75rem; }
+@media (max-width: 1100px) { .pluri-grille, .pluri-resume-grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .pluri-grille, .pluri-resume-grille { grid-template-columns: 1fr; } }
