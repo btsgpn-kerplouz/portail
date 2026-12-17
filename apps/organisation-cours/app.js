@@ -8512,7 +8512,7 @@ function renderCreneaux() {
      génération s'annule, en supprimant seulement les séances restées vides.
    --------------------------------------------------------------------------- */
 let generationPreview = null; // plan affiché dans #generationDialog
-let generationMode = 'generer'; // 'generer' | 'annuler'
+let generationMode = 'generer'; // 'generer' | 'pluri' | 'annuler'
 
 function creneauEstPluri(t) {
   return /pluri/i.test(`${templateSlotCode(t)} ${t?.title || ''}`);
@@ -8709,7 +8709,7 @@ function lotsDeGeneration() {
   (state.sessions || []).forEach(s => {
     const g = s.autoGeneration;
     if (!g?.lot || !estVisiblePourMoi(s)) return;
-    if (!lots.has(g.lot)) lots.set(g.lot, { lot: g.lot, creeLe: g.creeLe || '', intactes: [], modifiees: [] });
+    if (!lots.has(g.lot)) lots.set(g.lot, { lot: g.lot, creeLe: g.creeLe || '', pluri: g.type === 'pluri', intactes: [], modifiees: [] });
     lots.get(g.lot)[seanceGenereeIntacte(s) ? 'intactes' : 'modifiees'].push(s);
   });
   return [...lots.values()].sort((a, b) => b.creeLe.localeCompare(a.creeLe));
@@ -8733,7 +8733,7 @@ function renderAnnulationGeneration() {
     ${lots.map(l => {
       const date = l.creeLe ? new Date(l.creeLe).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '?';
       return `<div class="generation-lot">
-        <span><strong>${escapeHtml(date)}</strong> · ${l.intactes.length} séance${l.intactes.length > 1 ? 's' : ''} encore vide${l.intactes.length > 1 ? 's' : ''}${l.modifiees.length ? ` · ${l.modifiees.length} complétée${l.modifiees.length > 1 ? 's' : ''} (conservée${l.modifiees.length > 1 ? 's' : ''})` : ''}</span>
+        <span><strong>${escapeHtml(date)}</strong> · ${l.pluri ? 'Pluri' : 'Trame'} · ${l.intactes.length} séance${l.intactes.length > 1 ? 's' : ''} encore vide${l.intactes.length > 1 ? 's' : ''}${l.modifiees.length ? ` · ${l.modifiees.length} complétée${l.modifiees.length > 1 ? 's' : ''} (conservée${l.modifiees.length > 1 ? 's' : ''})` : ''}</span>
         <button type="button" class="small danger" data-annuler-lot="${escapeAttr(l.lot)}" ${l.intactes.length ? '' : 'disabled'}>${l.intactes.length ? `Supprimer ${l.intactes.length > 1 ? `les ${l.intactes.length} séances vides` : 'la séance vide'}` : 'Rien à supprimer'}</button>
       </div>`;
     }).join('')}`;
@@ -9283,6 +9283,196 @@ function ajusterPluri(id, pas) {
   if (!p) return;
   p.nombre = Math.max(0, p.nombre + pas);
   saveData(`${p.ueCode} : ${pluriNombre(p.nombre)} pluri`);
+}
+
+/* ===== Génération des pluri (Référentiel · Pluri) — 17/12/2026 =====
+   Règles fixées par Martin :
+   - un bouton (jamais automatique), aperçu avant création, annulable comme
+     la génération depuis la trame (même lot `autoGeneration`) ;
+   - seulement les cartes où je figure ; chaque séance porte TOUS les
+     enseignants de la carte (visible par chacun : un collègue qui génère
+     ensuite ne recrée rien) ;
+   - complément par UE : les séances de type « PLURI » déjà prévues (placées
+     ou à placer) de la même UE et de la même promo sont décomptées. Celles
+     nées d'une génération comptent pour leur carte ; les autres viennent en
+     déduction des cartes de l'UE dans l'ordre ;
+   - placement chronologique arbitraire (Martin les déplace ensuite) sur les
+     créneaux types Pluri DU semestre de la carte (S1/S2 → GPN1, S3/S4 →
+     GPN2), en évitant vacances, stages, EIL et toute période particulière,
+     sans jamais prendre un créneau déjà occupé ;
+   - titre = thématique, type PLURI, sans séquence, objectif = contenu de la
+     ligne « Pluri n » de la carte. */
+const PLURI_SEMESTRES = ['Semestre 1', 'Semestre 2', 'Semestre 3', 'Semestre 4'];
+let pluriGenSemestre = ''; // choix « Semestre » de la fenêtre de génération ('' = tous)
+function estSeancePluri(s) { return /^pluri$/i.test(String(s?.type || '').trim()); }
+function ueDeLAppli(code) {
+  const c = String(code || '').trim().toLowerCase();
+  return (state.ues || []).find(u => String(u.code || '').trim().toLowerCase() === c) || null;
+}
+
+function planGenerationPluri({ depuisAujourdhui, semestre = '' }) {
+  const aujourdhui = debutDuJour();
+  const plan = { aCreer: [], nonPlacees: [], sansCreneau: [], sansUe: [], couvertes: 0, autres: 0 };
+  // semestre '' = tous (17/12/2026 : génération possible semestre par semestre).
+  PLURI_SEMESTRES.filter(sem => !semestre || sem === semestre).forEach(sem => {
+    const promotion = promoOfSemester(sem);
+    const cartes = (state.pluris || []).filter(p => p.semestre === sem).sort(pluriTriUe);
+    const parUe = new Map();
+    cartes.forEach(p => { if (!parUe.has(p.ueCode)) parUe.set(p.ueCode, []); parUe.get(p.ueCode).push(p); });
+    const besoins = [];
+    parUe.forEach((liste, ueCode) => {
+      const ue = ueDeLAppli(ueCode);
+      if (!ue) {
+        liste.filter(p => pluriConcerne(p, moiInitiales) && p.nombre > 0).forEach(p => plan.sansUe.push({ p, sem, promotion }));
+        return;
+      }
+      const ids = new Set(liste.map(p => p.id));
+      const liees = new Map();
+      let libres = 0;
+      (state.sessions || []).filter(s => s.ueId === ue.id && s.promotion === promotion && estSeancePluri(s)).forEach(s => {
+        const pid = s.autoGeneration?.pluriId;
+        if (pid && ids.has(pid)) liees.set(pid, (liees.get(pid) || 0) + 1); else libres += 1;
+      });
+      liste.forEach(p => {
+        const cible = Math.ceil(p.nombre);
+        let reste = Math.max(0, cible - (liees.get(p.id) || 0));
+        const pris = Math.min(reste, libres);
+        libres -= pris; reste -= pris;
+        plan.couvertes += cible - reste;
+        if (!reste) return;
+        if (!pluriConcerne(p, moiInitiales)) { plan.autres += reste; return; }
+        for (let i = cible - reste; i < cible; i += 1) besoins.push({ p, ue, index: i, cible, sem, promotion });
+      });
+    });
+    if (!besoins.length) return;
+    const creneaux = (state.weekTemplates || []).filter(t => t.semester === sem && creneauEstPluri(t));
+    if (!creneaux.length) { plan.sansCreneau.push(...besoins); return; }
+    const occurrences = [];
+    weeksForSemester(sem).forEach(week => {
+      // Vérification au jour près (pas de semaine entière sautée parce que des
+      // vacances finissent un lundi) : toute contrainte ce jour-là écarte le créneau.
+      const dates = dayDatesForWeek(week);
+      creneaux.forEach(slot => {
+        const date = dates[slot.day];
+        if (!date) return;
+        if (depuisAujourdhui && date < aujourdhui) return;
+        if (constraintsForDate(date, promotion).length) return; // vacances, stage, EIL, CCF, jour spécial…
+        const demiGroupe = slot.col === 'L' ? 'A' : slot.col === 'R' ? 'B' : '';
+        const candidat = { id: '__pluri', weekId: week.id, promotion, day: slot.day, startSlot: slot.startSlot, endSlot: slot.endSlot, demiGroupe };
+        if (findPlanningConflict(candidat)) return;
+        occurrences.push({ slot, week, date, candidat });
+      });
+    });
+    occurrences.sort((a, b) => a.date - b.date || a.slot.startSlot - b.slot.startSlot);
+    besoins.forEach((b, i) => {
+      if (occurrences[i]) plan.aCreer.push({ ...b, ...occurrences[i] });
+      else plan.nonPlacees.push(b);
+    });
+  });
+  return plan;
+}
+
+function libellePluriGeneree(l) {
+  const quand = l.week ? `${weekLabel(l.week.id)} · ${DAYS[l.slot.day]} ${fmtDayDate(l.date)} · ${SLOTS[l.slot.startSlot].split(' – ')[0]} · ` : '';
+  return `${quand}${l.promotion} · ${l.p.ueCode} · ${l.p.thematique} (pluri ${l.index + 1}/${l.cible})`;
+}
+
+function renderGenerationPluri() {
+  const body = $('#generationBody');
+  if (!body) return;
+  const depuisAujourdhui = $('#pluriGenDepuisAujourdhui') ? $('#pluriGenDepuisAujourdhui').checked : true;
+  const semestre = $('#pluriGenSemestre') ? $('#pluriGenSemestre').value : pluriGenSemestre;
+  pluriGenSemestre = semestre;
+  const plan = planGenerationPluri({ depuisAujourdhui, semestre });
+  generationPreview = plan;
+  const liste = (lignes, max = 80) => `<ul class="generation-liste">${lignes.slice(0, max).map(l => `<li>${escapeHtml(libellePluriGeneree(l))}</li>`).join('')}${lignes.length > max ? `<li>… et ${lignes.length - max} autre(s)</li>` : ''}</ul>`;
+  const n = plan.aCreer.length;
+  body.innerHTML = `
+    <div class="generation-options">
+      <label>Semestre <select id="pluriGenSemestre">
+        <option value="">Tous les semestres</option>
+        ${PLURI_SEMESTRES.map(sem => `<option value="${sem}" ${sem === semestre ? 'selected' : ''}>${sem} (${promoOfSemester(sem)})</option>`).join('')}
+      </select></label>
+      <label class="checkbox-chip"><input type="checkbox" id="pluriGenDepuisAujourdhui" ${depuisAujourdhui ? 'checked' : ''}><span>À partir d'aujourd'hui seulement</span></label>
+    </div>
+    <p class="generation-resume">${n
+      ? `<strong>${n} pluri à créer</strong>, posées dans l'ordre sur les créneaux types Pluri de chaque promo (à déplacer ensuite aux bonnes semaines).`
+      : `<strong>Aucune pluri à créer</strong> : vos pluri sont déjà toutes prévues, ou aucune place n'a été trouvée.`}</p>
+    ${n ? `<details open><summary>Voir les ${n} pluri</summary>${liste(plan.aCreer)}</details>` : ''}
+    <div class="generation-ignores">
+      ${plan.nonPlacees.length ? `<section class="generation-alertes"><h4>⚠ ${plan.nonPlacees.length} pluri sans créneau libre dans leur semestre : non créées</h4>${liste(plan.nonPlacees)}</section>` : ''}
+      ${plan.sansCreneau.length ? `<section class="generation-alertes"><h4>⚠ ${plan.sansCreneau.length} pluri non créées : aucun créneau type Pluri dans leur semestre (Mes créneaux types)</h4>${liste(plan.sansCreneau)}</section>` : ''}
+      ${plan.sansUe.length ? `<p class="meta tight">UE introuvable dans l'appli, cartes ignorées : ${escapeHtml(plan.sansUe.map(l => `${l.p.ueCode} (${l.sem.replace('Semestre ', 'S')})`).join(', '))}.</p>` : ''}
+      ${plan.couvertes ? `<p class="meta tight">${plan.couvertes} pluri déjà prévue${plan.couvertes > 1 ? 's' : ''} (séances de type PLURI de la même UE et de la même promo) : non recréée${plan.couvertes > 1 ? 's' : ''}.</p>` : ''}
+      ${plan.autres ? `<p class="meta tight">${plan.autres} pluri de cartes où vous ne figurez pas : laissées à vos collègues.</p>` : ''}
+    </div>`;
+  const bouton = $('#confirmGenerationButton');
+  if (bouton) {
+    bouton.hidden = false;
+    bouton.disabled = !n;
+    bouton.textContent = n ? `Créer ${n} pluri` : 'Rien à créer';
+  }
+  $('#pluriGenDepuisAujourdhui')?.addEventListener('change', renderGenerationPluri);
+  $('#pluriGenSemestre')?.addEventListener('change', renderGenerationPluri);
+}
+
+function ouvrirGenerationPluri() {
+  generationMode = 'pluri';
+  pluriGenSemestre = '';
+  $('#generationTitle').textContent = 'Générer les pluri';
+  renderGenerationPluri();
+  $('#generationDialog').showModal();
+}
+
+async function confirmerGenerationPluri() {
+  const retenues = generationPreview?.aCreer || [];
+  if (!retenues.length) return;
+  const lot = uid('generation');
+  const creeLe = new Date().toISOString();
+  const base = Date.now();
+  retenues.forEach((l, i) => {
+    const { slot, week, candidat, p, ue, index } = l;
+    const session = {
+      id: uid('session'),
+      title: p.thematique || 'Pluri',
+      ueId: ue.id,
+      sequenceId: '',
+      constraintId: '',
+      promotion: candidat.promotion,
+      placementStatus: 'definitif',
+      targetWeekId: week.id,
+      weekId: week.id,
+      day: slot.day,
+      fictiveDay: slot.day,
+      startSlot: slot.startSlot,
+      endSlot: slot.endSlot,
+      expectedDuration: '',
+      order: base + i,
+      fictiveSlot: '',
+      exactDate: '',
+      customStart: '',
+      customEnd: '',
+      capacityCodes: [],
+      type: 'PLURI',
+      color: '',
+      demiGroupe: candidat.demiGroupe,
+      group: candidat.demiGroupe === 'A' ? 'Groupe A' : candidat.demiGroupe === 'B' ? 'Groupe B' : 'Classe entière',
+      teacher: p.enseignants || moiInitiales || '',
+      room: '',
+      roomToBook: '',
+      roomBooked: false,
+      status: 'Prévue',
+      realisee: false,
+      objectives: (p.contenus || [])[index] || '', keywords: '', activities: '', notions: '', materials: '',
+      materielAReserver: false, materielReserve: false, materielReserveDismissed: false,
+      assessment: '', homework: '', differentiation: '', notes: '',
+      ...deplacementFieldsPassthrough(null)
+    };
+    session.autoGeneration = { lot, creeLe, type: 'pluri', creneauId: slot.id, pluriId: p.id, pluriIndex: index, empreinte: empreinteSeanceGeneree(session) };
+    state.sessions.push(session);
+  });
+  $('#generationDialog').close();
+  await saveData(`${retenues.length} pluri créée${retenues.length > 1 ? 's' : ''} (annulable)`);
 }
 
 /* 18/08 — Lot F : sous-onglet « PDF d'origine ». Sidebar = liste organisée des
@@ -10400,7 +10590,12 @@ function bindEvents() {
   // Génération des séances depuis la trame (16/12/2026) + annulation.
   $('#genererSeancesButton')?.addEventListener('click', ouvrirGeneration);
   $('#annulerGenerationButton')?.addEventListener('click', ouvrirAnnulationGeneration);
-  $('#confirmGenerationButton')?.addEventListener('click', () => { if (generationMode === 'generer') confirmerGeneration(); });
+  $('#confirmGenerationButton')?.addEventListener('click', () => {
+    if (generationMode === 'generer') confirmerGeneration();
+    else if (generationMode === 'pluri') confirmerGenerationPluri();
+  });
+  $('#genererPluriButton')?.addEventListener('click', ouvrirGenerationPluri);
+  $('#annulerPluriGenerationButton')?.addEventListener('click', ouvrirAnnulationGeneration);
   $('#closeGenerationDialog')?.addEventListener('click', () => $('#generationDialog')?.close());
   $('#cancelGenerationButton')?.addEventListener('click', () => $('#generationDialog')?.close());
   $('#creneauxTeacherPicker')?.addEventListener('toggle', (e) => { if (e.target.open) refreshCreneauxTeacherFilter(); });
