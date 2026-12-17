@@ -373,6 +373,8 @@
           <button type="button" class="design-subtab active" data-ruban-tab="ruban" role="tab" aria-selected="true">Ruban</button>
           <span class="ruban-subtab-sep" aria-hidden="true">·</span>
           <button type="button" class="design-subtab" data-ruban-tab="repartition" role="tab" aria-selected="false">Répartition</button>
+          <span class="ruban-subtab-sep" aria-hidden="true">·</span>
+          <button type="button" class="design-subtab" data-ruban-tab="pluri" role="tab" aria-selected="false">Pluri</button>
         </span>
         <span class="ruban-subtab-pair">
           <button type="button" class="design-subtab" data-ruban-tab="etudiant" role="tab" aria-selected="false">Planning étudiant</button>
@@ -514,8 +516,30 @@
             </details>
           </div>
           <p class="meta tight">Placez ici vos créneaux hebdomadaires fixes (UE, enseignant, intitulé, couleur). Ils alimentent le masque « Créneaux type » du Planning hebdo. Cliquer une case pour ajouter, un créneau pour le modifier.</p>
+          <div class="creneaux-generation-bar">
+            <button type="button" id="genererSeancesButton" class="small">Générer les séances depuis ma trame…</button>
+            <button type="button" id="annulerGenerationButton" class="small secondary">Annuler une génération…</button>
+          </div>
         </section>
         <div id="creneauxGrids" class="creneaux-grids"></div>
+      </div>
+
+      <!-- 16/12/2026 — Pluridisciplinarité : une carte par thématique × UE,
+           4 colonnes (semestres). Données dans le bloc partagé `pluris`
+           (oc_blocs_partages), jamais dans le dépôt (initiales). -->
+      <div id="rubanTabPluri" class="ruban-tab-panel" hidden>
+        <section class="panel filters-panel compact-filter-panel">
+          <div class="pluri-toolbar">
+            <span class="creneaux-toolbar-label">Pluridisciplinarité</span>
+            <div id="pluriEnseignants" class="pluri-enseignants" role="group" aria-label="Filtrer par enseignant"></div>
+            <span class="spacer"></span>
+            <button type="button" id="pluriImporterButton" class="small secondary" title="Lit le fichier Markdown de l'équipe (sections « SEMESTRE 1 » à « SEMESTRE 4 ») et remplace la liste actuelle, après confirmation.">Importer le fichier de l'équipe…</button>
+            <input type="file" id="pluriImportFile" accept=".md,.txt,text/markdown,text/plain" hidden />
+          </div>
+          <p class="meta tight">Une carte = une thématique pour une UE et un semestre (pluri de 4 h). Chiffres des puces : pluri en 1re année · en 2e année. Cliquer des initiales pour ne voir que leurs pluri, une carte pour la modifier, − / + pour ajuster le nombre.</p>
+        </section>
+        <div id="pluriResume" class="pluri-resume" hidden></div>
+        <div id="pluriColonnes" class="pluri-colonnes"></div>
       </div>
 
       <!-- 18/08 — Lot F : « une page avec les liens vers les PDF du référentiel ou
@@ -1524,6 +1548,80 @@
         <button type="button" class="icon-button" id="closePeriodesDialog">×</button>
       </header>
       <div id="constraintsList" class="list"></div>
+    </form>
+  </dialog>
+
+  <!-- Génération des séances depuis la trame des créneaux types (16/12/2026) :
+       aperçu avant création, puis annulation possible (voir app.js,
+       « Génération des séances »). -->
+  <dialog id="pluriDialog" class="modal">
+    <form method="dialog" id="pluriForm">
+      <header class="modal-header">
+        <h3 id="pluriDialogTitle">Pluri</h3>
+        <button type="button" class="icon-button" id="closePluriDialog">×</button>
+      </header>
+      <input type="hidden" id="pluriId" />
+      <!-- 17/12/2026 — une ligne par pluri prévue (selon « Nombre de pluri »),
+           pour en compléter vite le contenu. -->
+      <section class="pluri-contenus" aria-labelledby="pluriContenusTitre">
+        <h4 id="pluriContenusTitre">Contenu des pluri prévues</h4>
+        <ol id="pluriContenus" class="pluri-contenus-liste"></ol>
+      </section>
+      <div class="form-grid">
+        <label>Semestre
+          <select id="pluriSemestre">
+            <option>Semestre 1</option><option>Semestre 2</option><option>Semestre 3</option><option>Semestre 4</option>
+          </select>
+        </label>
+        <label>UE
+          <select id="pluriUe"></select>
+        </label>
+        <label>Nombre de pluri
+          <input id="pluriNombre" type="number" min="0" step="1" />
+        </label>
+        <label>N° de thématique
+          <input id="pluriNumero" />
+        </label>
+        <label class="span-full">Thématique
+          <input id="pluriThematique" required />
+        </label>
+        <label class="span-full">Finalités
+          <textarea id="pluriFinalites" rows="3"></textarea>
+        </label>
+        <label>Modules
+          <input id="pluriModules" placeholder="Ex. M4 – M5" />
+        </label>
+        <label>Enseignants
+          <input id="pluriEnseignantsInput" placeholder="Initiales, séparées par des virgules" />
+        </label>
+        <label class="span-full">Objectifs / projets
+          <input id="pluriObjectifs" />
+        </label>
+        <label class="span-full">Remarque
+          <input id="pluriRemarque" placeholder="Ex. 2 basculées au S4, à confirmer…" />
+        </label>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" id="deletePluriButton" class="danger">Supprimer</button>
+        <span class="spacer"></span>
+        <button type="button" class="secondary" id="cancelPluriButton">Annuler</button>
+        <button type="button" id="savePluriButton">Enregistrer</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="generationDialog" class="modal large-modal">
+    <form method="dialog">
+      <header class="modal-header">
+        <h3 id="generationTitle">Générer les séances depuis ma trame</h3>
+        <button type="button" class="icon-button" id="closeGenerationDialog">×</button>
+      </header>
+      <div id="generationBody" class="generation-body"></div>
+      <footer class="modal-footer">
+        <span class="spacer"></span>
+        <button type="button" class="secondary" id="cancelGenerationButton">Fermer</button>
+        <button type="button" id="confirmGenerationButton">Créer</button>
+      </footer>
     </form>
   </dialog>
 
