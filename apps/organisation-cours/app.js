@@ -9082,8 +9082,9 @@ function setRubanTab(tab) {
    state.pluris (bloc partagé, oc_blocs_partages) : une ligne = une thématique
    pour un semestre et une UE, N pluri de PLURI_DUREE_HEURES heures, avec les
    enseignants concernés. Les données (initiales, noms) vivent en base
-   uniquement : le dépôt est public, rien n'est codé en dur ici. L'import lit
-   le fichier Markdown de l'équipe (sections « SEMESTRE 1 » … « SEMESTRE 4 »).
+   uniquement : le dépôt est public, rien n'est codé en dur ici. Pas d'import
+   (Martin, 17/12/2026) : le bloc est prérempli une fois depuis le fichier de
+   l'équipe, directement en base ; ensuite tout se modifie dans l'appli.
    Mise en page voulue par Martin : plus interactive que le tableau d'origine
    → 4 colonnes (semestres) de cartes, barre d'enseignants qui filtre et
    résume « combien de pluri par UE » (base de la future génération). */
@@ -9168,7 +9169,7 @@ function renderPluri() {
     resume.hidden = true;
   }
 
-  const vide = pluris.length ? '' : `<div class="panel pluri-vide"><p>Aucune pluri enregistrée pour l'instant.</p><p class="meta">Importez le fichier de l'équipe (bouton en haut à droite) ou ajoutez-les une à une avec « + » dans chaque semestre.</p></div>`;
+  const vide = pluris.length ? '' : `<div class="panel pluri-vide"><p>Aucune pluri enregistrée pour l'instant.</p><p class="meta">Ajoutez-les une à une avec « + » dans chaque semestre.</p></div>`;
 
   colonnes.innerHTML = vide + `<div class="pluri-grille">` + ['Semestre 1', 'Semestre 2', 'Semestre 3', 'Semestre 4'].map(sem => {
     const promo = pluriAnnee(sem) === 1 ? 'GPN1' : 'GPN2';
@@ -9282,97 +9283,6 @@ function ajusterPluri(id, pas) {
   if (!p) return;
   p.nombre = Math.max(0, p.nombre + pas);
   saveData(`${p.ueCode} : ${pluriNombre(p.nombre)} pluri`);
-}
-
-/* Import du fichier de l'équipe (Markdown, tableaux « | … | »). Seules les
-   sections par semestre sont lues (le grand tableau du début les répète, et le
-   « Tableau pluri profs » de la fin est recalculé ici). Colonnes attendues :
-   n° | thématique | finalités | modules | nb pluri | UE (ex. S1UE1.3) |
-   enseignants | objectifs. Une ligne sans thématique reprend celle du dessus.
-   Le nombre retenu est la valeur finale (« 4 Finalement 2 » → 2, « 2+2 » → 4),
-   le texte d'origine part en remarque. */
-function lireNombrePluri(brut) {
-  const t = String(brut || '').replace(/\s+/g, ' ').trim();
-  const num = x => Number(String(x).replace(',', '.'));
-  const fin = t.match(/(?:finalement|diminuer\s+à|diminué\s+à|ramené\s+à|réduit\s+à)\s*(\d+(?:[.,]\d+)?)/i);
-  if (fin) return { nombre: num(fin[1]), remarque: t };
-  const somme = t.match(/^(\d+(?:[.,]\d+)?)\s*\+\s*(\d+(?:[.,]\d+)?)/);
-  if (somme) return { nombre: num(somme[1]) + num(somme[2]), remarque: t };
-  const n = t.match(/\d+(?:[.,]\d+)?/);
-  return { nombre: n ? num(n[0]) : 0, remarque: n && n[0] !== t ? t : '' };
-}
-
-function decouperInitiales(brut, connues) {
-  const triees = [...connues].sort((a, b) => b.length - a.length);
-  const out = [];
-  String(brut || '').split(/[\s,;/]+/).filter(Boolean).forEach(morceau => {
-    let reste = morceau.replace(/[^A-Za-zÀ-ÿ]/g, '').toUpperCase();
-    while (reste) {
-      const k = triees.find(c => reste.startsWith(c));
-      if (!k) { out.push(reste); break; }
-      out.push(k);
-      reste = reste.slice(k.length);
-    }
-  });
-  return [...new Set(out)];
-}
-
-function lirePlurisMarkdown(texte) {
-  const lignes = String(texte || '').split(/\r?\n/);
-  const cellules = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-  // Initiales connues : 1re colonne du « Tableau pluri profs » + l'équipe de l'appli.
-  const connues = new Set(allTeachers().map(t => t.toUpperCase()));
-  let dansProfs = false;
-  lignes.forEach(l => {
-    if (/tableau\s+pluri\s+profs/i.test(l)) dansProfs = true;
-    else if (dansProfs && l.trim().startsWith('|')) {
-      const c = cellules(l)[0];
-      if (c && /^[A-Za-zÀ-ÿ]{1,6}$/.test(c) && !/^total$/i.test(c)) connues.add(c.toUpperCase());
-    }
-  });
-  const res = [];
-  let semestre = null;
-  let precedente = null;
-  for (const l of lignes) {
-    const sem = l.replace(/\*/g, ' ').match(/^\s*SEMESTRE\s+([1-4])\b/i);
-    if (sem) { semestre = `Semestre ${sem[1]}`; precedente = null; continue; }
-    if (/tableau\s+pluri\s+profs/i.test(l)) { semestre = null; continue; }
-    if (!semestre || !l.trim().startsWith('|')) continue;
-    const c = cellules(l);
-    if (c.length < 7) continue;
-    const ue = c[5].match(/S\s*[1-4]\s*UE\s*(\d)\s*[.,]\s*(\d)/i);
-    if (!ue) continue;
-    const herite = !c[1] && precedente;
-    const { nombre, remarque } = lireNombrePluri(c[4]);
-    const profs = decouperInitiales(c[6], connues);
-    const doute = c[6].includes('?');
-    const p = normalizePluri({
-      numero: herite ? precedente.numero : c[0],
-      thematique: herite ? precedente.thematique : c[1],
-      finalites: herite ? precedente.finalites : c[2],
-      modules: c[3] || (herite ? precedente.modules : ''),
-      semestre,
-      ueCode: `UE ${ue[1]}.${ue[2]}`,
-      nombre,
-      enseignants: profs.join(', '),
-      objectifs: c[7] || '',
-      remarque: [remarque && `Fichier : ${remarque}`, doute && 'Enseignant(s) à confirmer'].filter(Boolean).join(' · ')
-    });
-    res.push(p);
-    if (!herite) precedente = p;
-  }
-  return res;
-}
-
-async function importerPluris(fichier) {
-  if (!fichier) return;
-  const lues = lirePlurisMarkdown(await fichier.text());
-  if (!lues.length) { alert("Aucune pluri trouvée dans ce fichier (sections « SEMESTRE 1 » à « SEMESTRE 4 » avec des tableaux | … |)."); return; }
-  const parSem = ['Semestre 1', 'Semestre 2', 'Semestre 3', 'Semestre 4'].map(s => `${s.replace('Semestre ', 'S')} : ${pluriNombre(lues.filter(p => p.semestre === s).reduce((a, p) => a + p.nombre, 0))}`).join(' · ');
-  const actuelles = state.pluris.length;
-  if (!confirm(`${lues.length} lignes lues (${parSem} pluri).\n\n${actuelles ? `Elles remplaceront les ${actuelles} lignes actuelles.` : 'La liste est vide pour l\'instant.'} Continuer ?`)) return;
-  state.pluris = lues;
-  saveData(`${lues.length} lignes de pluri importées`);
 }
 
 /* 18/08 — Lot F : sous-onglet « PDF d'origine ». Sidebar = liste organisée des
@@ -10473,12 +10383,6 @@ function bindEvents() {
   });
   $('#deletePluriButton')?.addEventListener('click', supprimerPluri);
   ['#closePluriDialog', '#cancelPluriButton'].forEach(sel => $(sel)?.addEventListener('click', () => $('#pluriDialog').close()));
-  $('#pluriImporterButton')?.addEventListener('click', () => $('#pluriImportFile').click());
-  $('#pluriImportFile')?.addEventListener('change', async e => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    await importerPluris(f);
-  });
   // Lot F — sous-onglet « PDF d'origine » : clic sur un document de la sidebar.
   $('#pdfLibToc')?.addEventListener('click', (event) => {
     const btn = event.target.closest('[data-pdf-doc]');
