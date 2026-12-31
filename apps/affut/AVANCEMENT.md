@@ -4,6 +4,49 @@
 > neuve (après un `/clear` ou une compaction) pour savoir où on en est,
 > sans dépendre de la mémoire de la conversation précédente.
 
+## 31/12/2026 — boutons de rédaction rangés dans l'ordre du travail (non commité)
+
+En-tête du numéro (rédaction) : « + Nouveau numéro » à côté du sélecteur de
+numéro ; puis deux groupes étiquetés **1 · Composer** (+ Ajouter une entrée,
+Récupérer les illustrations manquantes) et **2 · Diffuser** (Publier/Dépublier,
+Mail d'annonce, Imprimer) ; « Supprimer ce numéro » isolé dessous en lien
+rouge souligné (`.btn-lien-danger`). Sur mobile, les groupes s'empilent.
+À tester par l'utilisateur.
+
+## 31/12/2026 — mail d'annonce mis en forme (non commité, à tester dans Outlook 365)
+
+Demande : mail « moins austère », envoyé depuis Outlook / Microsoft 365.
+Nouveau contenu : bandeau « À l'affût · veille naturaliste · semaine · année »,
+pastille n° + titre en italique, « Le nouveau numéro hebdomadaire est sorti. »,
+illustration du numéro (`imageUrl` du numéro), gros bouton « Lire le n° X → »,
+puis « Au sommaire de ce numéro » : vignette (`imageUrl` de l'entrée, case
+vide colorée à défaut) + titre, **tous les liens vers la page du numéro**
+(plus vers la source), **résumés retirés pour tester**. Couleurs de l'appli.
+Tableaux + styles en ligne (seul HTML qu'Outlook bureau conserve au collage),
+polices de repli système. Libellés « Lire le n° X → » et « Au sommaire de ce
+numéro » proposés par Claude, à valider.
+
+Seconde version (même jour, après test Outlook : texte du bandeau illisible,
+sombre sur sombre) : chaque texte porte sa propre couleur dans un lien ou un
+span (Outlook perd la couleur héritée de la cellule). Ordre : bandeau (nom →
+Sommaire, semaine → numéro), illustration pleine largeur, pastille n°, titre,
+phrase, bouton ; entrées = vignette 168 px + rubrique + titre + source (nom, à
+défaut domaine) — rubrique et source ajoutées par Claude, à valider ; second
+bouton en bas ; pied sombre « Consulter les autres numéros → ». Tout est
+cliquable (vers le numéro, sauf nom de l'appli et pied → Sommaire).
+
+Troisième version : illustration du numéro réduite à 200 px, avec n°, titre,
+phrase et bouton « Lire le n° X » à côté ; en bas, « Lire le n° X » et
+« Consulter les autres numéros » en deux boutons grenat côte à côte (plus
+de pied sombre).
+Alignement : grille commune — colonne d'images de 180 px (numéro, vignettes,
+bouton « Lire » du bas), gouttière 20 px, colonne de texte (titres, bouton
+« Lire » du haut, « Consulter les autres numéros »).
+
+Dans l'appli (vue publiée) : **toute la carte d'une entrée est cliquable**
+vers la source (lien principal étendu par `::after`, liens du résumé
+au-dessus), survol = bordure grenat + titre souligné.
+
 ## 22/11/2026 — mail d'annonce après publication (branche `affut/mail-annonce`, non commitée)
 
 Bouton « Mail d'annonce » dans les actions du numéro (rédaction), grisé tant
